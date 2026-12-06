@@ -442,7 +442,12 @@ export class BillingPartnerSyncService {
     return receipt;
   }
 
-  private async assertCustomerInCompany(
+  /**
+   * Cliente existente (404) y de la compañía del recibo (403): registrado en el merchant del
+   * recibo, asociado a la compañía (customer.companyId) o registrado en otra sucursal de ella.
+   * También lo usan assign-partner y el estado de cuenta (BillingPartnerAccountService).
+   */
+  async assertCustomerInCompany(
     customerId: number,
     receiptMerchantId: number,
     companyId: number,

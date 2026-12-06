@@ -16,4 +16,6 @@ export enum ReceiptAuditAction {
   MODIFICATION_BLOCKED = 'MODIFICATION_BLOCKED',
   /** Emisión de una nota de crédito / débito sobre el recibo (Historia 7). */
   ADJUSTMENT_ISSUED = 'ADJUSTMENT_ISSUED',
+  /** Enlace del recibo con un cliente y su compañía (assign-partner, Historia 11 de Billing API). */
+  PARTNER_ASSIGNED = 'PARTNER_ASSIGNED',
 }

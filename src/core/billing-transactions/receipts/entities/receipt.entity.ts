@@ -12,6 +12,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Order } from 'src/restaurant-operations/pos/orders/entities/order.entity';
 import { Customer } from 'src/core/business-partners/customers/entities/customer.entity';
 import { Supplier } from 'src/core/business-partners/suppliers/entities/supplier.entity';
+import { Company } from 'src/platform-saas/companies/entities/company.entity';
 
 import { ReceiptType } from '../constants/receipt-type.enum';
 
@@ -177,4 +178,22 @@ export class Receipt {
     foreignKeyConstraintName: 'FK_receipts_supplier_id',
   })
   supplier?: Supplier | null;
+
+  @ApiProperty({
+    example: 1,
+    required: false,
+    nullable: true,
+    description:
+      'Company profile of the corporate customer the receipt was assigned to (PATCH /v1/billing/receipts/:id/assign-partner).',
+  })
+  @Index('IDX_receipts_company_id')
+  @Column({ type: 'int', name: 'company_id', nullable: true })
+  company_id?: number | null;
+
+  @ManyToOne(() => Company, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'company_id',
+    foreignKeyConstraintName: 'FK_receipts_company_id',
+  })
+  company?: Company | null;
 }
