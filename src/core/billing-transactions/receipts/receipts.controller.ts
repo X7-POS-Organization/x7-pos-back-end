@@ -354,7 +354,7 @@ export class ReceiptsController {
   @ApiOperation({
     summary: 'Receipt activity log / audit trail (Historia 6)',
     description:
-      'Every lifecycle event of a receipt of the merchant (CREATED, UPDATED, LOCKED, TAX_MODIFIED, ITEM_MODIFIED, DEACTIVATED, MODIFICATION_BLOCKED, ADJUSTMENT_ISSUED, PARTNER_ASSIGNED) in exact chronological order (created_at, id), with the user id, role, user name, timestamp and the subtotal / total_tax / total_discount / grand_total before and after each event.',
+      'Every lifecycle event of a receipt of the merchant (CREATED, UPDATED, LOCKED, TAX_MODIFIED, ITEM_MODIFIED, DEACTIVATED, MODIFICATION_BLOCKED, ADJUSTMENT_ISSUED, PARTNER_ASSIGNED, LOYALTY_APPLIED) in exact chronological order (created_at, id), with the user id, role, user name, timestamp and the subtotal / total_tax / total_discount / grand_total before and after each event.',
   })
   @ApiParam({ name: 'id', type: Number })
   @ApiOkResponse({

@@ -78,6 +78,7 @@ describe('ReceiptsController', () => {
     subtotal: 100.0,
     total_tax: 19.0,
     total_discount: 0,
+    loyalty_discount: 0,
     grand_total: 119.0,
     currency: 'USD',
     is_active: true,

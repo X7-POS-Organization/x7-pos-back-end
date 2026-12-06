@@ -828,5 +828,96 @@ describe('ReceiptsCalculationService', () => {
       expect(receiptRepo.update).not.toHaveBeenCalled();
       expect(taxRepo.update).not.toHaveBeenCalled();
     });
+
+    it('keeps the loyalty discount of the receipt in total_discount (Historia 12 de Billing API)', async () => {
+      receiptRepo.findOne.mockResolvedValue({
+        ...receipt,
+        loyalty_discount: '0.50',
+      });
+
+      const result = await service.recalculate(5);
+
+      expect(receiptRepo.update).toHaveBeenCalledWith(5, {
+        subtotal: 1.5,
+        total_tax: 0.11,
+        total_discount: 0.5,
+        grand_total: 1.11,
+      });
+      expect(result?.receipt_discount).toBe(0.5);
+    });
+
+    it('recalculateWithManager runs inside the caller transaction', async () => {
+      const result = await service.recalculateWithManager(
+        manager as unknown as EntityManager,
+        5,
+      );
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(receiptRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 5 },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(result?.grand_total).toBe(1.61);
+    });
+  });
+
+  describe('calculate — receipt-level loyalty discount (Historia 12 de Billing API)', () => {
+    const items = [
+      { id: 1, subtotal: '100.00', discount_amount: '10.00' },
+      { id: 2, subtotal: '50.00', discount_amount: '0.00' },
+    ];
+    const taxes = [
+      {
+        id: 10,
+        receipt_item_id: null,
+        name: 'IVA',
+        rate: '10.00',
+        amount: '0.00',
+        scope: ReceiptTaxScope.RECEIPT,
+      },
+    ];
+
+    it('adds the loyalty discount to total_discount without touching the taxable base', () => {
+      const base = service.calculate({ items, taxes });
+      const result = service.calculate({
+        items,
+        taxes,
+        receiptDiscount: '25.50',
+      });
+
+      expect(result.total_tax).toBe(base.total_tax);
+      expect(result).toMatchObject({
+        subtotal: 150,
+        total_tax: 15,
+        total_discount: 35.5,
+        receipt_discount: 25.5,
+        grand_total: 129.5,
+      });
+      expect(result.grand_total).toBe(
+        result.subtotal + result.total_tax - result.total_discount,
+      );
+    });
+
+    it('never drives grand_total below 0', () => {
+      const result = service.calculate({
+        items,
+        taxes,
+        receiptDiscount: 1000,
+      });
+
+      expect(result).toMatchObject({
+        receipt_discount: 155,
+        total_discount: 165,
+        grand_total: 0,
+      });
+    });
+
+    it('treats a missing or zero loyalty discount as no discount', () => {
+      for (const receiptDiscount of [undefined, null, 0, '0.00']) {
+        expect(
+          service.calculate({ items, taxes, receiptDiscount }),
+        ).toMatchObject({ receipt_discount: 0, total_discount: 10 });
+      }
+    });
   });
 });

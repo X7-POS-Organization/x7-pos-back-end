@@ -1303,6 +1303,7 @@ describe('ReceiptsService', () => {
         subtotal: 100,
         total_tax: 19,
         total_discount: 0,
+        loyalty_discount: 0,
         grand_total: 119,
         currency: 'USD',
         is_active: true,

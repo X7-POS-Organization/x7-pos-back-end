@@ -7,6 +7,7 @@ import { BillingPartnerSyncModule } from './billing-partner-sync/billing-partner
 import { BillingInventorySyncModule } from './billing-inventory-sync/billing-inventory-sync.module';
 import { BillingReportsModule } from './billing-reports/billing-reports.module';
 import { ReceiptAdjustmentsModule } from './receipt-adjustments/receipt-adjustments.module';
+import { ReceiptLoyaltyModule } from './receipt-loyalty/receipt-loyalty.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { ReceiptAdjustmentsModule } from './receipt-adjustments/receipt-adjustme
     BillingInventorySyncModule,
     BillingReportsModule,
     ReceiptAdjustmentsModule,
+    ReceiptLoyaltyModule,
   ],
 })
 export class BillingTransactionsModule {}

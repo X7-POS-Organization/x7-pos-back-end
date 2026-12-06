@@ -82,6 +82,21 @@ export class Receipt {
 
   @ApiProperty({
     example: 0,
+    description:
+      'Receipt-level discount from loyalty coupons and redeemed points (POST /v1/billing/receipts/:id/apply-loyalty). Included in total_discount.',
+    default: 0,
+  })
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    name: 'loyalty_discount',
+    default: 0,
+  })
+  loyalty_discount: number;
+
+  @ApiProperty({
+    example: 0,
     description: 'Grand total = subtotal + total_tax - total_discount',
     default: 0,
   })

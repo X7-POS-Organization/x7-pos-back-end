@@ -1046,6 +1046,7 @@ export class ReceiptsService {
       subtotal: Number(row.subtotal ?? 0),
       total_tax: Number(row.total_tax ?? 0),
       total_discount: Number(row.total_discount ?? 0),
+      loyalty_discount: Number(row.loyalty_discount ?? 0),
       grand_total: Number(row.grand_total ?? 0),
       currency: row.currency,
       is_active: row.is_active ?? true,

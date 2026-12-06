@@ -18,4 +18,6 @@ export enum ReceiptAuditAction {
   ADJUSTMENT_ISSUED = 'ADJUSTMENT_ISSUED',
   /** Enlace del recibo con un cliente y su compañía (assign-partner, Historia 11 de Billing API). */
   PARTNER_ASSIGNED = 'PARTNER_ASSIGNED',
+  /** Cupón y / o puntos de lealtad aplicados al recibo (apply-loyalty, Historia 12 de Billing API). */
+  LOYALTY_APPLIED = 'LOYALTY_APPLIED',
 }

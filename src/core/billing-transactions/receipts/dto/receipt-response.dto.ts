@@ -39,6 +39,13 @@ export class ReceiptResponseDto {
   @ApiProperty({ example: 5.0 })
   total_discount: number;
 
+  @ApiProperty({
+    example: 2.5,
+    description:
+      'Part of total_discount that comes from loyalty coupons and redeemed points (apply-loyalty)',
+  })
+  loyalty_discount: number;
+
   @ApiProperty({ example: 114.0 })
   grand_total: number;
 

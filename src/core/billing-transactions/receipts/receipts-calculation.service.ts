@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { Receipt } from './entities/receipt.entity';
 import { ReceiptItem } from '../receipt-item/entities/receipt-item.entity';
 import { ReceiptTax } from '../receipt-tax/entities/receipt-tax.entity';
@@ -38,6 +38,11 @@ export interface ReceiptCalculationInput {
   taxes: readonly ReceiptCalculationTaxInput[];
   /** Texto JSON de `receipts.fiscal_data` (decide la exención). */
   fiscalData?: string | null;
+  /**
+   * Descuento de nivel recibo (`receipts.loyalty_discount`: cupones y puntos de lealtad,
+   * Historia 12 de Billing API). Se suma a total_discount sin cambiar la base imponible.
+   */
+  receiptDiscount?: DecimalInput;
 }
 
 /**
@@ -74,7 +79,14 @@ export interface CalculatedReceiptLine {
 
 export interface ReceiptCalculationResult {
   subtotal: number;
+  /** Σ descuentos de línea + descuento de nivel recibo aplicado (`receipt_discount`). */
   total_discount: number;
+  /**
+   * Parte de total_discount que viene del descuento de nivel recibo (lealtad). Nunca deja
+   * grand_total por debajo de 0: si el recibo vale menos que el descuento, se aplica solo
+   * hasta llegar a 0.
+   */
+  receipt_discount: number;
   total_tax: number;
   /** Siempre subtotal + total_tax − total_discount, exacto al centavo. */
   grand_total: number;
@@ -131,6 +143,10 @@ interface ItemTaxRow {
  *    ReceiptTax y los importes de los ReceiptTax activos quedan en 0.00; fiscal_data no se toca.
  * 6. total_tax = Σ importes de ReceiptTax activos; grand_total = subtotal + total_tax −
  *    total_discount. Todos los valores se validan contra decimal(12,2) antes de persistir.
+ * 7. Descuento de nivel recibo (`receipts.loyalty_discount`, Historia 12 de Billing API):
+ *    total_discount = Σ descuentos de línea + loyalty_discount. No cambia la base imponible
+ *    (igual que los impuestos de recibo se calculan sobre el subtotal antes de descuentos) y
+ *    se aplica como mucho hasta dejar grand_total en 0.
  */
 @Injectable()
 export class ReceiptsCalculationService {
@@ -164,8 +180,13 @@ export class ReceiptsCalculationService {
     }
 
     const subtotal = sumCents(items.map((item) => item.subtotal));
-    const totalDiscount = sumCents(items.map((item) => item.discount));
+    const itemDiscount = sumCents(items.map((item) => item.discount));
     const totalTax = sumCents(taxes.map((tax) => tax.amount));
+    const receiptDiscount = this.applicableReceiptDiscount(
+      input.receiptDiscount,
+      subtotal + totalTax - itemDiscount,
+    );
+    const totalDiscount = itemDiscount + receiptDiscount;
     const grandTotal = subtotal + totalTax - totalDiscount;
 
     const allocated = sumCents(items.map((item) => item.tax)) + unallocated;
@@ -187,6 +208,7 @@ export class ReceiptsCalculationService {
     return {
       subtotal: centsToNumber(subtotal),
       total_discount: centsToNumber(totalDiscount),
+      receipt_discount: centsToNumber(receiptDiscount),
       total_tax: centsToNumber(totalTax),
       grand_total: centsToNumber(grandTotal),
       tax_exempt: exemption.exempt,
@@ -219,48 +241,76 @@ export class ReceiptsCalculationService {
   async recalculate(
     receiptId: number,
   ): Promise<ReceiptCalculationResult | null> {
-    return this.dataSource.transaction(async (manager) => {
-      const receiptRepo = manager.getRepository(Receipt);
-      const itemRepo = manager.getRepository(ReceiptItem);
-      const taxRepo = manager.getRepository(ReceiptTax);
+    return this.dataSource.transaction((manager) =>
+      this.recalculateWithManager(manager, receiptId),
+    );
+  }
 
-      const receipt = await receiptRepo.findOne({
-        where: { id: receiptId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!receipt) return null;
+  /**
+   * Igual que `recalculate`, pero dentro de una transacción ya abierta por el llamador (p. ej.
+   * apply-loyalty, que actualiza loyalty_discount, recalcula y descuenta puntos de forma
+   * atómica). Incluye el descuento de nivel recibo (`loyalty_discount`).
+   */
+  async recalculateWithManager(
+    manager: EntityManager,
+    receiptId: number,
+  ): Promise<ReceiptCalculationResult | null> {
+    const receiptRepo = manager.getRepository(Receipt);
+    const itemRepo = manager.getRepository(ReceiptItem);
+    const taxRepo = manager.getRepository(ReceiptTax);
 
-      const items = await itemRepo.find({
-        where: { receipt_id: receiptId, is_active: true },
-        order: { id: 'ASC' },
-      });
-      const taxes = await taxRepo.find({
-        where: { receipt_id: receiptId, is_active: true },
-        order: { id: 'ASC' },
-      });
-
-      const result = this.calculate({
-        items,
-        taxes,
-        fiscalData: receipt.fiscal_data ?? null,
-      });
-
-      for (const tax of result.taxes) {
-        if (tax.changed) {
-          await taxRepo.update(tax.id, { amount: tax.amount });
-        }
-      }
-
-      // fiscal_data no se modifica: el payload de exención queda registrado tal cual.
-      await receiptRepo.update(receiptId, {
-        subtotal: result.subtotal,
-        total_tax: result.total_tax,
-        total_discount: result.total_discount,
-        grand_total: result.grand_total,
-      });
-
-      return result;
+    const receipt = await receiptRepo.findOne({
+      where: { id: receiptId },
+      lock: { mode: 'pessimistic_write' },
     });
+    if (!receipt) return null;
+
+    const items = await itemRepo.find({
+      where: { receipt_id: receiptId, is_active: true },
+      order: { id: 'ASC' },
+    });
+    const taxes = await taxRepo.find({
+      where: { receipt_id: receiptId, is_active: true },
+      order: { id: 'ASC' },
+    });
+
+    const result = this.calculate({
+      items,
+      taxes,
+      fiscalData: receipt.fiscal_data ?? null,
+      receiptDiscount: receipt.loyalty_discount,
+    });
+
+    for (const tax of result.taxes) {
+      if (tax.changed) {
+        await taxRepo.update(tax.id, { amount: tax.amount });
+      }
+    }
+
+    // fiscal_data no se modifica: el payload de exención queda registrado tal cual.
+    await receiptRepo.update(receiptId, {
+      subtotal: result.subtotal,
+      total_tax: result.total_tax,
+      total_discount: result.total_discount,
+      grand_total: result.grand_total,
+    });
+
+    return result;
+  }
+
+  /**
+   * Descuento de nivel recibo que se aplica (centavos): el pedido, validado contra
+   * decimal(12,2) y no negativo, limitado a lo que queda por cobrar (`grossCents`, ≥ 0).
+   */
+  private applicableReceiptDiscount(
+    value: DecimalInput,
+    grossCents: bigint,
+  ): bigint {
+    const requested = toCents(value);
+    assertMoneyInRange(requested, 'Receipt loyalty_discount');
+    if (requested <= 0n) return 0n;
+    const ceiling = grossCents > 0n ? grossCents : 0n;
+    return requested < ceiling ? requested : ceiling;
   }
 
   private buildItems(
