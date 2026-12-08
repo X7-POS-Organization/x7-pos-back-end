@@ -10,6 +10,9 @@ import {
 } from 'typeorm';
 import { ApiProperty } from '@nestjs/swagger';
 import { Order } from 'src/restaurant-operations/pos/orders/entities/order.entity';
+import { Customer } from 'src/core/business-partners/customers/entities/customer.entity';
+import { Supplier } from 'src/core/business-partners/suppliers/entities/supplier.entity';
+import { Company } from 'src/platform-saas/companies/entities/company.entity';
 
 import { ReceiptType } from '../constants/receipt-type.enum';
 
@@ -79,6 +82,21 @@ export class Receipt {
 
   @ApiProperty({
     example: 0,
+    description:
+      'Receipt-level discount from loyalty coupons and redeemed points (POST /v1/billing/receipts/:id/apply-loyalty). Included in total_discount.',
+    default: 0,
+  })
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    name: 'loyalty_discount',
+    default: 0,
+  })
+  loyalty_discount: number;
+
+  @ApiProperty({
+    example: 0,
     description: 'Grand total = subtotal + total_tax - total_discount',
     default: 0,
   })
@@ -138,4 +156,59 @@ export class Receipt {
   })
   @Column({ type: 'varchar', length: 50, nullable: true })
   invoice_number: string;
+
+  // ---- Billing ↔ Business Partners (enlace explícito del recibo con un socio) ----
+
+  @ApiProperty({
+    example: 12,
+    required: false,
+    nullable: true,
+    description:
+      'Customer explicitly linked to the receipt. Null = the receipt belongs to the order customer.',
+  })
+  @Index('IDX_receipts_customer_id')
+  @Column({ type: 'int', name: 'customer_id', nullable: true })
+  customer_id?: number | null;
+
+  @ManyToOne(() => Customer, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'customer_id',
+    foreignKeyConstraintName: 'FK_receipts_customer_id',
+  })
+  customer?: Customer | null;
+
+  @ApiProperty({
+    example: 3,
+    required: false,
+    nullable: true,
+    description: 'Supplier explicitly linked to the receipt.',
+  })
+  @Index('IDX_receipts_supplier_id')
+  @Column({ type: 'int', name: 'supplier_id', nullable: true })
+  supplier_id?: number | null;
+
+  @ManyToOne(() => Supplier, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'supplier_id',
+    foreignKeyConstraintName: 'FK_receipts_supplier_id',
+  })
+  supplier?: Supplier | null;
+
+  @ApiProperty({
+    example: 1,
+    required: false,
+    nullable: true,
+    description:
+      'Company profile of the corporate customer the receipt was assigned to (PATCH /v1/billing/receipts/:id/assign-partner).',
+  })
+  @Index('IDX_receipts_company_id')
+  @Column({ type: 'int', name: 'company_id', nullable: true })
+  company_id?: number | null;
+
+  @ManyToOne(() => Company, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'company_id',
+    foreignKeyConstraintName: 'FK_receipts_company_id',
+  })
+  company?: Company | null;
 }
