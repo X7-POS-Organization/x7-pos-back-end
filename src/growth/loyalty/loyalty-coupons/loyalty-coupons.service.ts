@@ -401,7 +401,16 @@ export class LoyaltyCouponsService {
     if (discount_value !== undefined) coupon.discountValue = discount_value;
 
     try {
-      await this.loyaltyCouponRepo.save(coupon);
+      await this.loyaltyCouponRepo.update(coupon.id, {
+        loyaltyCustomerId: coupon.loyaltyCustomerId,
+        rewardId: coupon.rewardId,
+        orderId: coupon.orderId,
+        status: coupon.status,
+        expiresAt: coupon.expiresAt,
+        code: coupon.code,
+        discountValue: coupon.discountValue,
+        redeemedAt: coupon.redeemedAt,
+      });
       return this.findOne(id, merchantId, 'Updated');
     } catch (error) {
       ErrorHandler.handleDatabaseError(error);
@@ -433,7 +442,7 @@ export class LoyaltyCouponsService {
     try {
       // Logical delete
       coupon.is_active = false;
-      await this.loyaltyCouponRepo.save(coupon);
+      await this.loyaltyCouponRepo.update(coupon.id, { is_active: false });
 
       const dataForResponse: LoyaltyCouponResponseDto = {
         id: coupon.id,
