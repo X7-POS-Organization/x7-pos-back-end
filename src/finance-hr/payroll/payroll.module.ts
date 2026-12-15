@@ -5,6 +5,7 @@ import { PayrollRunsModule } from './payroll-runs/payroll-runs.module';
 import { PayrollTaxDetailsModule } from './payroll-tax-details/payroll-tax-details.module';
 import { PayrollTimeSyncModule } from './payroll-time-sync/payroll-time-sync.module';
 import { PayrollTipsSyncModule } from './payroll-tips-sync/payroll-tips-sync.module';
+import { PayrollDisbursementsModule } from './payroll-disbursements/payroll-disbursements.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { PayrollTipsSyncModule } from './payroll-tips-sync/payroll-tips-sync.mod
     PayrollTaxDetailsModule,
     PayrollTimeSyncModule,
     PayrollTipsSyncModule,
+    PayrollDisbursementsModule,
   ],
   exports: [
     PayrollAdjustmentsModule,
@@ -22,6 +24,7 @@ import { PayrollTipsSyncModule } from './payroll-tips-sync/payroll-tips-sync.mod
     PayrollTaxDetailsModule,
     PayrollTimeSyncModule,
     PayrollTipsSyncModule,
+    PayrollDisbursementsModule,
   ],
 })
 export class PayrollModule {}
