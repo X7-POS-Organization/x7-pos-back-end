@@ -94,6 +94,7 @@ describe('LoyaltyCouponsService', () => {
           useValue: {
             create: jest.fn(),
             save: jest.fn(),
+            update: jest.fn(),
             findOne: jest.fn(),
             remove: jest.fn(),
             createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
@@ -315,7 +316,7 @@ describe('LoyaltyCouponsService', () => {
     it('should update coupon successfully verifying merchant check', async () => {
       const coupon = getMockCoupon();
       mockQueryBuilder.getOne.mockResolvedValue(coupon as any);
-      loyaltyCouponRepo.save.mockResolvedValue(coupon as any);
+      loyaltyCouponRepo.update.mockResolvedValue({ affected: 1 } as any);
       mockOrderRepo.findOne.mockResolvedValue({ id: 10 });
 
       jest.spyOn(service, 'findOne').mockResolvedValue({
@@ -334,7 +335,10 @@ describe('LoyaltyCouponsService', () => {
         'program.merchantId = :merchantId',
         { merchantId },
       );
-      expect(loyaltyCouponRepo.save).toHaveBeenCalled();
+      expect(loyaltyCouponRepo.update).toHaveBeenCalledWith(
+        coupon.id,
+        expect.any(Object),
+      );
     });
 
     it('should throw NotFoundException if coupon not found (e.g. wrong merchant)', async () => {
@@ -382,7 +386,7 @@ describe('LoyaltyCouponsService', () => {
       const coupon = getMockCoupon();
 
       mockQueryBuilder.getOne.mockResolvedValue(coupon as any);
-      loyaltyCouponRepo.remove.mockResolvedValue(coupon as any);
+      loyaltyCouponRepo.update.mockResolvedValue({ affected: 1 } as any);
 
       const result = await service.remove(1, merchantId);
 
@@ -394,7 +398,9 @@ describe('LoyaltyCouponsService', () => {
         'program.merchantId = :merchantId',
         { merchantId },
       );
-      expect(loyaltyCouponRepo.save).toHaveBeenCalled();
+      expect(loyaltyCouponRepo.update).toHaveBeenCalledWith(coupon.id, {
+        is_active: false,
+      });
     });
 
     it('should throw NotFoundException if coupon not found (e.g. wrong merchant)', async () => {

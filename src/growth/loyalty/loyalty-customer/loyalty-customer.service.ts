@@ -114,31 +114,59 @@ export class LoyaltyCustomerService {
         });
 
       if (existingButInactive) {
-        existingButInactive.is_active = true;
-        await this.loyaltyCustomerRepository.save(existingButInactive);
+        const reactivatedCurrent =
+          createLoyaltyCustomerDto.current_points ??
+          existingButInactive.currentPoints;
+        const reactivatedLifetime =
+          createLoyaltyCustomerDto.lifetime_points ??
+          existingButInactive.lifetimePoints;
+        const candidateForTier = this.loyaltyCustomerRepository.create({
+          ...existingButInactive,
+          currentPoints: reactivatedCurrent,
+          lifetimePoints: reactivatedLifetime,
+          loyaltyTierId: assignedTier.id,
+        });
+        const upgradedTier = !createLoyaltyCustomerDto.loyalty_tier_id
+          ? await evaluateTierUpgrade(candidateForTier, this.loyaltyTierRepo)
+          : null;
+        const finalTierId = upgradedTier?.id ?? assignedTier.id;
+
+        await this.loyaltyCustomerRepository.update(existingButInactive.id, {
+          is_active: true,
+          currentPoints: reactivatedCurrent,
+          lifetimePoints: reactivatedLifetime,
+          loyaltyTierId: finalTierId,
+        });
         return this.findOne(existingButInactive.id, merchant_id, 'Created');
       }
+
+      const initialCurrentPoints = createLoyaltyCustomerDto.current_points || 0;
+      const initialLifetimePoints =
+        createLoyaltyCustomerDto.lifetime_points || 0;
 
       const newLoyaltyCustomer = this.loyaltyCustomerRepository.create({
         loyaltyProgramId: loyalty_program_id,
         loyaltyTierId: assignedTier.id,
         customerId: customer_id,
-        currentPoints: createLoyaltyCustomerDto.current_points || 0,
-        lifetimePoints: createLoyaltyCustomerDto.lifetime_points || 0,
+        currentPoints: initialCurrentPoints,
+        lifetimePoints: initialLifetimePoints,
         joinedAt: new Date(),
       });
+
+      // Resolve the highest qualifying tier BEFORE inserting so we never do a
+      // second save() on a bigint PK (which duplicated rows in TypeORM)
+      if (!createLoyaltyCustomerDto.loyalty_tier_id) {
+        const qualifiedTier = await evaluateTierUpgrade(
+          newLoyaltyCustomer,
+          this.loyaltyTierRepo,
+        );
+        if (qualifiedTier) {
+          newLoyaltyCustomer.loyaltyTierId = qualifiedTier.id;
+        }
+      }
+
       const savedLoyaltyCustomer =
         await this.loyaltyCustomerRepository.save(newLoyaltyCustomer);
-
-      // Evaluate if the customer qualifies for a better tier immediately
-      const newTierOnCreate = await evaluateTierUpgrade(
-        savedLoyaltyCustomer,
-        this.loyaltyTierRepo,
-      );
-      if (newTierOnCreate) {
-        savedLoyaltyCustomer.loyaltyTierId = newTierOnCreate.id;
-        await this.loyaltyCustomerRepository.save(savedLoyaltyCustomer);
-      }
 
       return this.findOne(savedLoyaltyCustomer.id, merchant_id, 'Created');
     } catch (error) {
@@ -409,18 +437,22 @@ export class LoyaltyCustomerService {
     Object.assign(loyaltyCustomer, other_data);
 
     try {
-      await this.loyaltyCustomerRepository.save(loyaltyCustomer);
-
-      if (lifetime_points !== undefined) {
+      if (lifetime_points !== undefined && !loyalty_tier_id) {
         const newerTier = await evaluateTierUpgrade(
           loyaltyCustomer,
           this.loyaltyTierRepo,
         );
         if (newerTier) {
           loyaltyCustomer.loyaltyTierId = newerTier.id;
-          await this.loyaltyCustomerRepository.save(loyaltyCustomer);
         }
       }
+
+      await this.loyaltyCustomerRepository.update(loyaltyCustomer.id, {
+        currentPoints: loyaltyCustomer.currentPoints,
+        lifetimePoints: loyaltyCustomer.lifetimePoints,
+        loyaltyTierId: loyaltyCustomer.loyaltyTierId,
+        is_active: loyaltyCustomer.is_active,
+      });
 
       return this.findOne(id, merchant_id, 'Updated');
     } catch (error) {
@@ -446,8 +478,9 @@ export class LoyaltyCustomerService {
     }
 
     try {
-      loyaltyCustomer.is_active = false;
-      await this.loyaltyCustomerRepository.save(loyaltyCustomer);
+      await this.loyaltyCustomerRepository.update(loyaltyCustomer.id, {
+        is_active: false,
+      });
       return this.findOne(id, merchant_id, 'Deleted');
     } catch (error) {
       ErrorHandler.handleDatabaseError(error);

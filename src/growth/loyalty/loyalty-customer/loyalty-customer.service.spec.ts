@@ -59,6 +59,7 @@ describe('LoyaltyCustomerService', () => {
     const mockLoyaltyCustomerRepo = {
       create: jest.fn(),
       save: jest.fn(),
+      update: jest.fn(),
       findOne: jest.fn(),
       findOneBy: jest.fn(),
       createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
@@ -251,10 +252,7 @@ describe('LoyaltyCustomerService', () => {
       loyaltyCustomerRepo.findOneBy.mockResolvedValueOnce(
         inactiveLoyaltyCustomer as any,
       ); // existingButInactive
-      loyaltyCustomerRepo.save.mockResolvedValue({
-        ...inactiveLoyaltyCustomer,
-        is_active: true,
-      } as any);
+      loyaltyCustomerRepo.update.mockResolvedValue({ affected: 1 } as any);
       jest.spyOn(service, 'findOne').mockResolvedValue(expectedResponse as any);
 
       const result = await service.create(
@@ -262,7 +260,8 @@ describe('LoyaltyCustomerService', () => {
         createLoyaltyCustomerDto,
       );
 
-      expect(loyaltyCustomerRepo.save).toHaveBeenCalledWith(
+      expect(loyaltyCustomerRepo.update).toHaveBeenCalledWith(
+        inactiveLoyaltyCustomer.id,
         expect.objectContaining({ is_active: true }),
       );
       expect(service.findOne).toHaveBeenCalledWith(
@@ -648,7 +647,7 @@ describe('LoyaltyCustomerService', () => {
       customerRepo.findOneBy.mockResolvedValue(
         mockLoyaltyCustomer.customer as any,
       );
-      loyaltyCustomerRepo.save.mockResolvedValue(updatedLoyaltyCustomer as any);
+      loyaltyCustomerRepo.update.mockResolvedValue({ affected: 1 } as any);
       jest.spyOn(service, 'findOne').mockResolvedValue(expectedResponse as any);
 
       const result = await service.update(
@@ -670,7 +669,8 @@ describe('LoyaltyCustomerService', () => {
         loyalty_program_id: mockLoyaltyCustomer.loyaltyProgramId,
         is_active: true,
       });
-      expect(loyaltyCustomerRepo.save).toHaveBeenCalledWith(
+      expect(loyaltyCustomerRepo.update).toHaveBeenCalledWith(
+        mockLoyaltyCustomer.id,
         expect.objectContaining({
           currentPoints: mockUpdateDto.current_points,
           lifetimePoints: mockUpdateDto.lifetime_points,
@@ -739,7 +739,7 @@ describe('LoyaltyCustomerService', () => {
       customerRepo.findOneBy.mockResolvedValue(
         mockLoyaltyCustomer.customer as any,
       );
-      loyaltyCustomerRepo.save.mockRejectedValue(new Error('Database error'));
+      loyaltyCustomerRepo.update.mockRejectedValue(new Error('Database error'));
       jest.spyOn(ErrorHandler, 'handleDatabaseError').mockImplementation(() => {
         throw new Error('Database error');
       });
@@ -802,10 +802,7 @@ describe('LoyaltyCustomerService', () => {
 
     it('should soft remove a loyalty customer successfully', async () => {
       loyaltyCustomerRepo.findOne.mockResolvedValue(mockLoyaltyCustomer as any);
-      loyaltyCustomerRepo.save.mockResolvedValue({
-        ...mockLoyaltyCustomer,
-        is_active: false,
-      } as any);
+      loyaltyCustomerRepo.update.mockResolvedValue({ affected: 1 } as any);
       jest.spyOn(service, 'findOne').mockResolvedValue(expectedResponse as any);
 
       const result = await service.remove(loyalty_customer_id, merchant_id);
@@ -818,10 +815,10 @@ describe('LoyaltyCustomerService', () => {
         },
         relations: ['loyaltyProgram'],
       });
-      expect(loyaltyCustomerRepo.save).toHaveBeenCalledWith({
-        ...mockLoyaltyCustomer,
-        is_active: false,
-      });
+      expect(loyaltyCustomerRepo.update).toHaveBeenCalledWith(
+        mockLoyaltyCustomer.id,
+        { is_active: false },
+      );
       expect(service.findOne).toHaveBeenCalledWith(
         loyalty_customer_id,
         merchant_id,
@@ -843,7 +840,7 @@ describe('LoyaltyCustomerService', () => {
 
     it('should handle database errors on remove', async () => {
       loyaltyCustomerRepo.findOne.mockResolvedValue(mockLoyaltyCustomer as any);
-      loyaltyCustomerRepo.save.mockRejectedValue(new Error('Database error'));
+      loyaltyCustomerRepo.update.mockRejectedValue(new Error('Database error'));
       jest.spyOn(ErrorHandler, 'handleDatabaseError').mockImplementation(() => {
         throw new Error('Database error');
       });
