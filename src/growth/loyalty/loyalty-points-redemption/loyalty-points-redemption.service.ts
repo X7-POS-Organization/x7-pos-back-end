@@ -20,6 +20,12 @@ import { LoyaltyPointsSource } from '../loyalty-points-transaction/constants/loy
 import { LoyaltyRedemptionAuditLog } from './entities/loyalty-redemption-audit-log.entity';
 import { OrderPayment } from 'src/restaurant-operations/pos/order-payments/entities/order-payment.entity';
 import { EntityManager } from 'typeorm';
+import { ErrorHandler } from 'src/common/utils/error-handler.util';
+import { GetLoyaltyRedemptionAuditLogsQueryDto } from './dto/get-loyalty-redemption-audit-logs-query.dto';
+import {
+  AllPaginatedLoyaltyRedemptionAuditLogsDto,
+  LoyaltyRedemptionAuditLogResponseDto,
+} from './dto/loyalty-redemption-audit-log-response.dto';
 
 export const PAYMENT_METHOD_LOYALTY = 'loyalty';
 
@@ -355,5 +361,100 @@ export class LoyaltyPointsRedemptionService {
 
     const sum = raw?.sum ? parseInt(raw.sum, 10) : 0;
     return Number.isFinite(sum) ? sum : 0;
+  }
+
+  async findAuditLogs(
+    query: GetLoyaltyRedemptionAuditLogsQueryDto,
+    merchantId: number,
+  ): Promise<AllPaginatedLoyaltyRedemptionAuditLogsDto> {
+    if (!merchantId) {
+      throw new ForbiddenException(
+        'You must be associated with a merchant to access loyalty redemption audit logs',
+      );
+    }
+
+    try {
+      const page = query.page || 1;
+      const limit = query.limit || 10;
+      const skip = (page - 1) * limit;
+
+      const queryBuilder = this.dataSource
+        .getRepository(LoyaltyRedemptionAuditLog)
+        .createQueryBuilder('auditLog')
+        .where('auditLog.merchant_id = :merchantId', { merchantId });
+
+      if (query.order_id !== undefined) {
+        queryBuilder.andWhere('auditLog.order_id = :orderId', {
+          orderId: query.order_id,
+        });
+      }
+
+      if (query.loyalty_customer_id !== undefined) {
+        queryBuilder.andWhere(
+          'auditLog.loyalty_customer_id = :loyaltyCustomerId',
+          {
+            loyaltyCustomerId: query.loyalty_customer_id,
+          },
+        );
+      }
+
+      if (query.cashier_user_id !== undefined) {
+        queryBuilder.andWhere('auditLog.cashier_user_id = :cashierUserId', {
+          cashierUserId: query.cashier_user_id,
+        });
+      }
+
+      if (query.date_from) {
+        queryBuilder.andWhere('auditLog.created_at >= :dateFrom', {
+          dateFrom: new Date(query.date_from),
+        });
+      }
+
+      if (query.date_to) {
+        const endDate = new Date(query.date_to);
+        endDate.setUTCDate(endDate.getUTCDate() + 1);
+        queryBuilder.andWhere('auditLog.created_at < :dateTo', {
+          dateTo: endDate,
+        });
+      }
+
+      const total = await queryBuilder.getCount();
+
+      const logs = await queryBuilder
+        .orderBy('auditLog.created_at', 'DESC')
+        .skip(skip)
+        .take(limit)
+        .getMany();
+
+      const totalPages = Math.ceil(total / limit);
+      const hasNext = page < totalPages;
+      const hasPrev = page > 1;
+
+      const data: LoyaltyRedemptionAuditLogResponseDto[] = logs.map((log) => ({
+        id: Number(log.id),
+        merchant_id: Number(log.merchant_id),
+        order_id: Number(log.order_id),
+        loyalty_customer_id: Number(log.loyalty_customer_id),
+        loyalty_points_lock_id: Number(log.loyalty_points_lock_id),
+        cashier_user_id: Number(log.cashier_user_id),
+        redeemed_points: Number(log.redeemed_points),
+        redeemed_amount: Number(log.redeemed_amount),
+        created_at: log.created_at,
+      }));
+
+      return {
+        statusCode: 200,
+        message: 'Loyalty redemption audit logs retrieved successfully',
+        data,
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNext,
+        hasPrev,
+      };
+    } catch (error) {
+      ErrorHandler.handleDatabaseError(error);
+    }
   }
 }

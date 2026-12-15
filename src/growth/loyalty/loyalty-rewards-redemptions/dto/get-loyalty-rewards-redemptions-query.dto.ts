@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNumber, IsOptional, Min, Max } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class GetLoyaltyRewardsRedemptionsQueryDto {
@@ -45,4 +45,14 @@ export class GetLoyaltyRewardsRedemptionsQueryDto {
   @Type(() => Number)
   @Min(0)
   max_redeemed_points?: number;
+
+  @ApiPropertyOptional({
+    enum: ['true', 'false', 'all'],
+    example: 'true',
+    description:
+      "Filter by active status: 'true' (only active, default), 'false' (only inactive), or 'all'",
+  })
+  @IsOptional()
+  @IsIn(['true', 'false', 'all'])
+  is_active?: 'true' | 'false' | 'all';
 }

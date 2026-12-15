@@ -60,6 +60,13 @@ export class LoyaltyRewardResponseDto {
   updated_at: Date;
 
   @ApiProperty({
+    example: true,
+    description: 'Whether the loyalty reward is active',
+    required: false,
+  })
+  is_active?: boolean;
+
+  @ApiProperty({
     type: () => LoyaltyProgramLittleResponseDto,
     description: 'Loyalty program associated with the reward',
     nullable: true,

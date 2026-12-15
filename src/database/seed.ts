@@ -2,22 +2,28 @@ import 'reflect-metadata';
 import dataSource from './data-source';
 import { seedReferenceData } from './seeds/reference-data.seed';
 import { seedAdmin } from './seeds/admin.seed';
+import { seedDemoOperations } from './seeds/demo-operations.seed';
 
 /**
- * Datos que necesita cualquier base nueva, producción incluida (nunca datos demo):
- *   npm run seed:reference   planes, aplicaciones y features con sus ids fijos
- *   npm run seed:admin       el primer portal_admin (SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD)
- * Usan la base de DB_* (.env si existe; si no, las variables del entorno).
+ * Database seed entry point:
+ *   npm run seed:reference   plans, applications, and features with fixed IDs (required in all environments)
+ *   npm run seed:admin       initial portal_admin (SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD)
+ *   npm run seed:demo        demo operational data for all merchants (development/demo only)
+ * Uses DB_* variables (.env if present, otherwise environment variables).
  */
 async function main(command: string | undefined): Promise<void> {
-  if (command !== 'reference' && command !== 'admin') {
-    throw new Error('Usage: node dist/database/seed.js <reference|admin>');
+  if (command !== 'reference' && command !== 'admin' && command !== 'demo') {
+    throw new Error('Usage: node dist/database/seed.js <reference|admin|demo>');
   }
   await dataSource.initialize();
   try {
     if (command === 'reference') {
       await seedReferenceData(dataSource);
       console.log('Reference data loaded.');
+      return;
+    }
+    if (command === 'demo') {
+      await seedDemoOperations(dataSource);
       return;
     }
     const result = await seedAdmin(dataSource, {

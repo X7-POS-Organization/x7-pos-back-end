@@ -1,4 +1,11 @@
-import { Controller, Post, Body, Request, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Post,
+  Body,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
@@ -38,7 +45,12 @@ export class OnlineOrderSimulatorController {
       mode?: 'seed' | 'clear' | 'simple' | 'delivery' | 'pickup' | 'dine_in';
     },
   ) {
-    const merchantId = req.user?.merchant?.id || 1;
+    const merchantId = req.user?.merchant?.id;
+    if (!merchantId) {
+      throw new BadRequestException(
+        'Authenticated user is not associated with a merchant.',
+      );
+    }
     const mode = body?.mode || 'seed';
 
     if (mode === 'clear') {
@@ -153,52 +165,31 @@ export class OnlineOrderSimulatorController {
       };
     }
 
-    // 1. Ensure store exists
-    const storeRes = await this.dataSource.query(
-      `SELECT id FROM online_store WHERE merchant_id = $1 AND is_active = true LIMIT 1;`,
+    // 1. Resolve active online store for this merchant
+    const storeRes: Array<{ id: number }> = await this.dataSource.query(
+      `SELECT id FROM online_store WHERE merchant_id = $1 AND is_active = true AND status = 'active' ORDER BY id ASC LIMIT 1;`,
       [merchantId],
     );
-    let storeId = storeRes[0]?.id;
+    const storeId = storeRes[0]?.id;
     if (!storeId) {
-      const anyStore = await this.dataSource.query(
-        `SELECT id FROM online_store WHERE is_active = true LIMIT 1;`,
+      throw new BadRequestException(
+        'No active online store found for this merchant. Run npm run seed:demo first.',
       );
-      storeId = anyStore[0]?.id;
-    }
-    if (!storeId) {
-      const newStore = await this.dataSource.query(
-        `INSERT INTO online_store (merchant_id, subdomain, theme, currency, timezone, status, is_active)
-         VALUES ($1, 'store-' || $1, 'default', 'USD', 'America/New_York', 'active', true)
-         ON CONFLICT (subdomain) DO UPDATE SET is_active = true
-         RETURNING id;`,
-        [merchantId],
-      );
-      storeId = newStore[0]?.id;
     }
 
-    // 2. Ensure customer exists
-    const custRes = await this.dataSource.query(
-      `SELECT id FROM customer WHERE "merchantId" = $1 LIMIT 1;`,
+    // 2. Resolve customer for this merchant
+    const custRes: Array<{ id: number }> = await this.dataSource.query(
+      `SELECT id FROM customer WHERE "merchantId" = $1 ORDER BY id ASC LIMIT 1;`,
       [merchantId],
     );
-    let customerId = custRes[0]?.id;
+    const customerId = custRes[0]?.id;
     if (!customerId) {
-      const anyCust = await this.dataSource.query(
-        `SELECT id FROM customer LIMIT 1;`,
+      throw new BadRequestException(
+        'No customer found for this merchant. Create a customer before simulating online orders.',
       );
-      customerId = anyCust[0]?.id;
-    }
-    if (!customerId) {
-      const newCust = await this.dataSource.query(
-        `INSERT INTO customer (name, email, phone, rut, address, city, state, country, "merchantId")
-         VALUES ('Carlos Mendoza', 'carlos.mendoza@email.com', '+1 555-0192', '12345678-9', 'Av. Principal 100', 'Santiago', 'RM', 'Chile', $1)
-         RETURNING id;`,
-        [merchantId],
-      );
-      customerId = newCust[0]?.id;
     }
 
-    // 3. Ensure 1 real MAIN_COURSE food dish + 1 real BEVERAGE exist for this merchant
+    // 3. Resolve active products for this merchant (1 MAIN_COURSE + 1 BEVERAGE preferred)
     const prodRes: Array<{
       id: number;
       name: string | null;
@@ -213,48 +204,41 @@ export class OnlineOrderSimulatorController {
       [merchantId],
     );
 
-    let mainProd = prodRes.find(
+    if (prodRes.length === 0) {
+      throw new BadRequestException(
+        'No active products found for this merchant. Run npm run seed:demo first.',
+      );
+    }
+
+    const mainProd = prodRes.find(
       (p) =>
         inferKitchenCourse(p.name, undefined, p.category_name) ===
         KitchenCourse.MAIN_COURSE,
     );
-    let bevProd = prodRes.find(
+    const bevProd = prodRes.find(
       (p) =>
         inferKitchenCourse(p.name, undefined, p.category_name) ===
         KitchenCourse.BEVERAGE,
     );
 
-    if (!mainProd) {
-      const insertedMain: Array<{ id: number; name: string }> =
-        await this.dataSource.query(
-          `INSERT INTO product (name, sku, "basePrice", "merchantId", "isActive", stock)
-           VALUES ('Classic Smash Burger', $2, 14.90, $1, true, 50)
-           RETURNING id, name;`,
-          [merchantId, `MAIN-BURGER-${merchantId}`],
-        );
-      if (insertedMain[0]) {
-        mainProd = { ...insertedMain[0], category_name: 'Mains' };
-      }
-    }
-
-    if (!bevProd) {
-      const insertedBev: Array<{ id: number; name: string }> =
-        await this.dataSource.query(
-          `INSERT INTO product (name, sku, "basePrice", "merchantId", "isActive", stock)
-           VALUES ('Iced Vanilla Latte', $2, 5.50, $1, true, 50)
-           RETURNING id, name;`,
-          [merchantId, `BEV-LATTE-${merchantId}`],
-        );
-      if (insertedBev[0]) {
-        bevProd = { ...insertedBev[0], category_name: 'Beverages' };
-      }
-    }
-
-    const prod1Id = mainProd?.id || prodRes[0]?.id || 1;
+    const prod1Id = mainProd?.id ?? prodRes[0].id;
     const prod2Id =
       bevProd?.id && bevProd.id !== prod1Id
         ? bevProd.id
-        : prodRes.find((p) => p.id !== prod1Id)?.id || prod1Id;
+        : (prodRes.find((p) => p.id !== prod1Id)?.id ?? prod1Id);
+
+    // Resolve optional active kitchen station for KDS mirror orders
+    const stationRes: Array<{ id: number }> = await this.dataSource.query(
+      `SELECT id FROM kitchen_station
+       WHERE merchant_id = $1 AND status = 'active'
+       ORDER BY
+         CASE WHEN name = 'Hot Line' THEN 0 WHEN station_type = 'HOT' THEN 1 ELSE 2 END,
+         display_order ASC,
+         id ASC
+       LIMIT 1;`,
+      [merchantId],
+    );
+    const defaultStationId = stationRes[0]?.id ?? null;
 
     // 4. SEED MODE: 5 orders (1 in each Kanban column)
     if (mode === 'seed') {
@@ -317,16 +301,17 @@ export class OnlineOrderSimulatorController {
         // Also seed KDS kitchen orders for accepted (pending) and in_preparation (started)
         try {
           const kdsSql = `
-            INSERT INTO kitchen_order (merchant_id, online_order_id, priority, business_status, status, created_at, started_at)
+            INSERT INTO kitchen_order (merchant_id, station_id, online_order_id, priority, business_status, status, created_at, started_at)
             VALUES
-            ($1, $2, 0, 'pending', 'active', NOW() - INTERVAL '25 minutes', NULL),
-            ($1, $3, 1, 'started', 'active', NOW() - INTERVAL '40 minutes', NOW() - INTERVAL '35 minutes')
+            ($1, $4, $2, 0, 'pending', 'active', NOW() - INTERVAL '25 minutes', NULL),
+            ($1, $4, $3, 1, 'started', 'active', NOW() - INTERVAL '40 minutes', NOW() - INTERVAL '35 minutes')
             RETURNING id, online_order_id;
           `;
           const createdKds = await this.dataSource.query(kdsSql, [
             merchantId,
             o2,
             o3,
+            defaultStationId,
           ]);
           const ko2 = createdKds.find((k: any) => k.online_order_id === o2)?.id;
           const ko3 = createdKds.find((k: any) => k.online_order_id === o3)?.id;

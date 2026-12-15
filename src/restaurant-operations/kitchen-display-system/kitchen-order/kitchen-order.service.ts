@@ -2035,13 +2035,38 @@ export class KitchenOrderService {
     merchantId: number,
     mode: 'seed' | 'clear' | 'simple' | 'multi' | 'multi2' | 'allergy' = 'seed',
   ) {
-    if (mode === 'clear') {
-      await this.dataSource.query(
-        `TRUNCATE TABLE kitchen_event_log, kitchen_order_item, kitchen_order RESTART IDENTITY CASCADE;`,
+    if (!merchantId) {
+      throw new BadRequestException(
+        'A valid merchant ID is required to reset kitchen test data.',
       );
+    }
+
+    if (mode === 'clear') {
+      await this.dataSource.transaction(async (manager) => {
+        await manager.query(
+          `DELETE FROM kitchen_event_log
+           WHERE kitchen_order_id IN (SELECT id FROM kitchen_order WHERE merchant_id = $1)
+              OR kitchen_order_item_id IN (
+                SELECT koi.id
+                FROM kitchen_order_item koi
+                INNER JOIN kitchen_order ko ON ko.id = koi.kitchen_order_id
+                WHERE ko.merchant_id = $1
+              );`,
+          [merchantId],
+        );
+        await manager.query(
+          `DELETE FROM kitchen_order_item
+           WHERE kitchen_order_id IN (SELECT id FROM kitchen_order WHERE merchant_id = $1);`,
+          [merchantId],
+        );
+        await manager.query(
+          `DELETE FROM kitchen_order WHERE merchant_id = $1;`,
+          [merchantId],
+        );
+      });
       return {
         success: true,
-        message: 'All kitchen orders cleared successfully',
+        message: 'Merchant kitchen orders cleared successfully',
       };
     }
 
@@ -2066,7 +2091,30 @@ export class KitchenOrderService {
     for (const p of possiblePaths) {
       if (fs.existsSync(p)) {
         const sql = fs.readFileSync(p, 'utf8');
-        await this.dataSource.query(sql);
+        try {
+          await this.dataSource.transaction(async (manager) => {
+            await manager.query(
+              `SELECT set_config('x7.merchant_id', $1::text, true);`,
+              [merchantId],
+            );
+            await manager.query(sql);
+          });
+        } catch (err: unknown) {
+          const pgErr = err as {
+            code?: string;
+            driverError?: { code?: string; message?: string };
+            message?: string;
+          };
+          const code = pgErr?.code ?? pgErr?.driverError?.code;
+          if (code === 'P0001') {
+            throw new BadRequestException(
+              pgErr.driverError?.message ||
+                pgErr.message ||
+                'Missing required demo data for this merchant. Run npm run seed:demo first.',
+            );
+          }
+          throw err;
+        }
         return {
           success: true,
           message:
