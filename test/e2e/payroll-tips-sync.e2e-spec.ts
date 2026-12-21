@@ -109,7 +109,7 @@ describe('Payroll Tips Sync (e2e)', () => {
 
     // Create customer + order + active tip so we can attach TipAllocation rows
     const [customer] = await sql<{ id: number }[]>(
-      `INSERT INTO customers (name, email, phone, address, city, state, country, merchant_id, company_id)
+      `INSERT INTO customer (name, email, phone, address, city, state, country, "merchantId", "companyId")
        VALUES ('Tip Guest', 'guest@tips.test', '555-0100', '1 St', 'Miami', 'FL', 'US', $1, $2)
        RETURNING id`,
       [tenantA.merchantId, companyA],
