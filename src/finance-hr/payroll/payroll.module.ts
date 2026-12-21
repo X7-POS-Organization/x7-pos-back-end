@@ -3,6 +3,9 @@ import { PayrollAdjustmentsModule } from './payroll-adjustments/payroll-adjustme
 import { PayrollEntriesModule } from './payroll-entries/payroll-entries.module';
 import { PayrollRunsModule } from './payroll-runs/payroll-runs.module';
 import { PayrollTaxDetailsModule } from './payroll-tax-details/payroll-tax-details.module';
+import { PayrollTimeSyncModule } from './payroll-time-sync/payroll-time-sync.module';
+import { PayrollTipsSyncModule } from './payroll-tips-sync/payroll-tips-sync.module';
+import { PayrollDisbursementsModule } from './payroll-disbursements/payroll-disbursements.module';
 
 @Module({
   imports: [
@@ -10,12 +13,18 @@ import { PayrollTaxDetailsModule } from './payroll-tax-details/payroll-tax-detai
     PayrollEntriesModule,
     PayrollRunsModule,
     PayrollTaxDetailsModule,
+    PayrollTimeSyncModule,
+    PayrollTipsSyncModule,
+    PayrollDisbursementsModule,
   ],
   exports: [
     PayrollAdjustmentsModule,
     PayrollEntriesModule,
     PayrollRunsModule,
     PayrollTaxDetailsModule,
+    PayrollTimeSyncModule,
+    PayrollTipsSyncModule,
+    PayrollDisbursementsModule,
   ],
 })
 export class PayrollModule {}
