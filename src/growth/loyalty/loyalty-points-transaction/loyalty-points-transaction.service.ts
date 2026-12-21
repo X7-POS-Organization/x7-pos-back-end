@@ -49,20 +49,27 @@ export class LoyaltyPointsTransactionService {
     } = createLoyaltyPointsTransactionDto;
 
     const [order, payment] = await Promise.all([
-      this.orderRepository.findOneBy({
-        id: order_id,
-        merchant_id: merchant_id,
-      }),
-      this.cashTransactionRepository.findOneBy({
-        id: payment_id,
-        order: { merchant_id: merchant_id },
-        status: CashTransactionStatus.ACTIVE,
-      }),
+      order_id !== undefined && order_id !== null
+        ? this.orderRepository.findOneBy({
+            id: order_id,
+            merchant_id: merchant_id,
+          })
+        : Promise.resolve(null),
+      payment_id !== undefined && payment_id !== null
+        ? this.cashTransactionRepository.findOneBy({
+            id: payment_id,
+            order: { merchant_id: merchant_id },
+            status: CashTransactionStatus.ACTIVE,
+          })
+        : Promise.resolve(null),
     ]);
 
-    if (!order) ErrorHandler.notFound(ErrorMessage.ORDER_NOT_FOUND);
-    if (!payment)
+    if (order_id !== undefined && order_id !== null && !order) {
+      ErrorHandler.notFound(ErrorMessage.ORDER_NOT_FOUND);
+    }
+    if (payment_id !== undefined && payment_id !== null && !payment) {
       ErrorHandler.notFound(ErrorMessage.CASH_TRANSACTION_NOT_FOUND);
+    }
 
     const loyaltyCustomer = await this.loyaltyCustomerRepository.findOneBy({
       id: loyalty_customer_id,
@@ -72,6 +79,35 @@ export class LoyaltyPointsTransactionService {
 
     if (!loyaltyCustomer)
       ErrorHandler.notFound(ErrorMessage.LOYALTY_CUSTOMER_NOT_FOUND);
+
+    // Cross-validate order, payment, and loyalty customer before starting the transaction
+    if (
+      order &&
+      payment &&
+      (payment.order_id === null ||
+        payment.order_id === undefined ||
+        Number(payment.order_id) !== Number(order_id))
+    ) {
+      ErrorHandler.badRequest(ErrorMessage.LOYALTY_PAYMENT_ORDER_MISMATCH);
+    }
+
+    const relatedOrder =
+      order ??
+      (payment && payment.order_id !== null && payment.order_id !== undefined
+        ? await this.orderRepository.findOneBy({
+            id: payment.order_id,
+            merchant_id: merchant_id,
+          })
+        : null);
+
+    if (
+      relatedOrder &&
+      relatedOrder.customer_id !== null &&
+      relatedOrder.customer_id !== undefined &&
+      Number(relatedOrder.customer_id) !== Number(loyaltyCustomer.customerId)
+    ) {
+      ErrorHandler.badRequest(ErrorMessage.LOYALTY_ORDER_CUSTOMER_MISMATCH);
+    }
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -98,8 +134,8 @@ export class LoyaltyPointsTransactionService {
         points,
         ...transactionData,
         loyaltyCustomerId: loyalty_customer_id,
-        orderId: order_id,
-        paymentId: payment_id,
+        orderId: order_id ?? null,
+        paymentId: payment_id ?? null,
       });
 
       const savedTransaction = await queryRunner.manager.save(newTransaction);

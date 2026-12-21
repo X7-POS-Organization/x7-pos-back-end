@@ -3,6 +3,7 @@ import dataSource from './data-source';
 import { seedReferenceData } from './seeds/reference-data.seed';
 import { seedAdmin } from './seeds/admin.seed';
 import { seedDemoOperations } from './seeds/demo-operations.seed';
+import { seedDemoLoyaltyActivity } from './seeds/demo-loyalty-activity.seed';
 
 /**
  * Database seed entry point:
@@ -24,6 +25,7 @@ async function main(command: string | undefined): Promise<void> {
     }
     if (command === 'demo') {
       await seedDemoOperations(dataSource);
+      await seedDemoLoyaltyActivity(dataSource);
       return;
     }
     const result = await seedAdmin(dataSource, {
