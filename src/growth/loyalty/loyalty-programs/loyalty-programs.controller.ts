@@ -140,6 +140,14 @@ export class LoyaltyProgramsController {
     description: 'Filter by loyalty program name',
     example: 'Gold Program',
   })
+  @ApiQuery({
+    name: 'is_active',
+    required: false,
+    enum: ['true', 'false', 'all'],
+    description:
+      "Filter by active status: 'true' (only active, default), 'false' (only inactive), or 'all' (both active and inactive)",
+    example: 'true',
+  })
   @ApiOkResponse({
     description: 'Paginated list of loyalty programs retrieved successfully',
     type: AllPaginatedLoyaltyPrograms,

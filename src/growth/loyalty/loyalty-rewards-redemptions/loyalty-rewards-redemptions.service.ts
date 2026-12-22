@@ -217,11 +217,21 @@ export class LoyaltyRewardsRedemptionsService {
     const queryBuilder = this.loyaltyRewardsRedemptionRepo
       .createQueryBuilder('redemption')
       .leftJoinAndSelect('redemption.loyaltyCustomer', 'loyaltyCustomer')
+      .leftJoinAndSelect('loyaltyCustomer.customer', 'customer')
       .leftJoinAndSelect('loyaltyCustomer.loyaltyProgram', 'program')
       .leftJoinAndSelect('redemption.reward', 'reward')
       .leftJoinAndSelect('redemption.order', 'order')
-      .where('program.merchantId = :merchantId', { merchantId })
-      .andWhere('redemption.isActive = :isActive', { isActive: true });
+      .where('program.merchantId = :merchantId', { merchantId });
+
+    if (query.is_active === 'false') {
+      queryBuilder.andWhere('redemption.isActive = :isActive', {
+        isActive: false,
+      });
+    } else if (query.is_active !== 'all') {
+      queryBuilder.andWhere('redemption.isActive = :isActive', {
+        isActive: true,
+      });
+    }
 
     if (query.min_redeemed_points) {
       queryBuilder.andWhere('redemption.redeemedPoints >= :minPoints', {
@@ -255,6 +265,12 @@ export class LoyaltyRewardsRedemptionsService {
               id: redemption.loyaltyCustomer.id,
               current_points: redemption.loyaltyCustomer.currentPoints,
               lifetime_points: redemption.loyaltyCustomer.lifetimePoints,
+              customer: redemption.loyaltyCustomer.customer
+                ? {
+                    id: redemption.loyaltyCustomer.customer.id,
+                    name: redemption.loyaltyCustomer.customer.name,
+                  }
+                : null,
             }
           : null,
         reward: redemption.reward
@@ -273,6 +289,7 @@ export class LoyaltyRewardsRedemptionsService {
           : null,
         redeemed_points: redemption.redeemedPoints,
         redeemed_at: redemption.redeemedAt,
+        is_active: redemption.isActive,
       }),
     );
 
@@ -301,6 +318,7 @@ export class LoyaltyRewardsRedemptionsService {
     const queryBuilder = this.loyaltyRewardsRedemptionRepo
       .createQueryBuilder('redemption')
       .leftJoinAndSelect('redemption.loyaltyCustomer', 'loyaltyCustomer')
+      .leftJoinAndSelect('loyaltyCustomer.customer', 'customer')
       .leftJoinAndSelect('loyaltyCustomer.loyaltyProgram', 'program')
       .leftJoinAndSelect('redemption.reward', 'reward')
       .leftJoinAndSelect('redemption.order', 'order')
@@ -321,6 +339,12 @@ export class LoyaltyRewardsRedemptionsService {
             id: redemption.loyaltyCustomer.id,
             current_points: redemption.loyaltyCustomer.currentPoints,
             lifetime_points: redemption.loyaltyCustomer.lifetimePoints,
+            customer: redemption.loyaltyCustomer.customer
+              ? {
+                  id: redemption.loyaltyCustomer.customer.id,
+                  name: redemption.loyaltyCustomer.customer.name,
+                }
+              : null,
           }
         : null,
       reward: redemption.reward
@@ -339,6 +363,7 @@ export class LoyaltyRewardsRedemptionsService {
         : null,
       redeemed_points: redemption.redeemedPoints,
       redeemed_at: redemption.redeemedAt,
+      is_active: redemption.isActive,
     };
 
     let response: OneLoyaltyRewardsRedemptionResponse;
@@ -446,6 +471,7 @@ export class LoyaltyRewardsRedemptionsService {
     const queryBuilder = this.loyaltyRewardsRedemptionRepo
       .createQueryBuilder('redemption')
       .leftJoinAndSelect('redemption.loyaltyCustomer', 'loyaltyCustomer')
+      .leftJoinAndSelect('loyaltyCustomer.customer', 'customer')
       .leftJoinAndSelect('loyaltyCustomer.loyaltyProgram', 'program')
       .leftJoinAndSelect('redemption.reward', 'reward')
       .leftJoinAndSelect('redemption.order', 'order')
@@ -501,6 +527,12 @@ export class LoyaltyRewardsRedemptionsService {
               lifetime_points: loyaltyCustomer
                 ? loyaltyCustomer.lifetimePoints
                 : 0,
+              customer: redemption.loyaltyCustomer.customer
+                ? {
+                    id: redemption.loyaltyCustomer.customer.id,
+                    name: redemption.loyaltyCustomer.customer.name,
+                  }
+                : null,
             }
           : null,
         reward: redemption.reward
@@ -519,6 +551,7 @@ export class LoyaltyRewardsRedemptionsService {
           : null,
         redeemed_points: redemption.redeemedPoints,
         redeemed_at: redemption.redeemedAt,
+        is_active: redemption.isActive,
       };
 
       return {

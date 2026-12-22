@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -81,4 +82,12 @@ export class CreateLoyaltyRewardDto {
   @IsOptional()
   @IsInt()
   free_product_id: number;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Whether the loyalty reward is active',
+  })
+  @IsOptional()
+  @IsBoolean()
+  is_active?: boolean;
 }

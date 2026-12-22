@@ -42,6 +42,13 @@ export class LoyaltyRewardsRedemptionResponseDto {
     description: 'Timestamp when the reward was redeemed',
   })
   redeemed_at: Date;
+
+  @ApiProperty({
+    example: true,
+    description: 'Whether the redemption record is active',
+    required: false,
+  })
+  is_active?: boolean;
 }
 
 export class OneLoyaltyRewardsRedemptionResponse extends SuccessResponse {

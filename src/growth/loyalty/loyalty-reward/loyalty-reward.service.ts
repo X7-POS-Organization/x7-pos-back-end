@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { CreateLoyaltyRewardDto } from './dto/create-loyalty-reward.dto';
 import { UpdateLoyaltyRewardDto } from './dto/update-loyalty-reward.dto';
 import { GetLoyaltyRewardQueryDto } from './dto/get-loyalty-reward-query.dto';
@@ -98,6 +98,7 @@ export class LoyaltyRewardService {
           cashbackValue: restOfData.cashback_value,
           loyaltyProgramId: loyalty_program_id,
           freeProductId: free_product_id,
+          is_active: restOfData.is_active ?? true,
         });
 
         const savedReward = await this.loyaltyRewardRepository.save(newReward);
@@ -122,8 +123,17 @@ export class LoyaltyRewardService {
       .leftJoinAndSelect('loyaltyReward.freeProduct', 'freeProduct')
       .where('loyaltyProgram.merchantId = :merchantId', {
         merchantId: merchant_id,
-      })
-      .andWhere('loyaltyReward.is_active = :is_active', { is_active: true });
+      });
+
+    if (query.is_active === 'false') {
+      queryBuilder.andWhere('loyaltyReward.is_active = :is_active', {
+        is_active: false,
+      });
+    } else if (query.is_active !== 'all') {
+      queryBuilder.andWhere('loyaltyReward.is_active = :is_active', {
+        is_active: true,
+      });
+    }
 
     if (query.name) {
       queryBuilder.andWhere('LOWER(loyaltyReward.name) LIKE LOWER(:name)', {
@@ -171,6 +181,7 @@ export class LoyaltyRewardService {
         : null,
       created_at: reward.createdAt,
       updated_at: reward.updatedAt,
+      is_active: reward.is_active,
     }));
 
     return {
@@ -195,10 +206,18 @@ export class LoyaltyRewardService {
       ErrorHandler.invalidId('Loyalty Reward ID is incorrect');
     }
 
-    const whereCondition = {
+    const whereCondition: {
+      id: number;
+      is_active?: boolean;
+    } = {
       id,
-      is_active: createdUpdateDelete === 'Deleted' ? false : true,
     };
+
+    if (createdUpdateDelete === 'Deleted') {
+      whereCondition.is_active = false;
+    } else if (createdUpdateDelete !== 'Updated') {
+      whereCondition.is_active = true;
+    }
 
     const reward = await this.loyaltyRewardRepository.findOne({
       where: whereCondition,
@@ -235,6 +254,7 @@ export class LoyaltyRewardService {
         : null,
       created_at: reward.createdAt,
       updated_at: reward.updatedAt,
+      is_active: reward.is_active,
     };
 
     let response: OneLoyaltyRewardResponse;
@@ -285,14 +305,16 @@ export class LoyaltyRewardService {
       loyalty_program_id,
       free_product_id,
       name,
+      description,
       cost_points,
       discount_value,
       cashback_value,
       type,
+      is_active,
     } = updateLoyaltyRewardDto;
 
     const reward = await this.loyaltyRewardRepository.findOne({
-      where: { id, is_active: true },
+      where: { id },
       relations: ['loyaltyProgram', 'freeProduct'],
     });
 
@@ -338,6 +360,7 @@ export class LoyaltyRewardService {
       if (!program)
         ErrorHandler.notFound(ErrorMessage.LOYALTY_PROGRAM_NOT_FOUND);
       reward.loyaltyProgram = program;
+      reward.loyaltyProgramId = loyalty_program_id;
     }
 
     if (free_product_id !== undefined) {
@@ -358,20 +381,28 @@ export class LoyaltyRewardService {
       }
     }
 
-    if (name && name !== reward.name) {
+    const isRenaming = name !== undefined && name !== reward.name;
+    const isReactivating = is_active === true && !reward.is_active;
+
+    if (isRenaming || isReactivating) {
+      const targetName = name !== undefined ? name : reward.name;
       const targetProgramId = loyalty_program_id || reward.loyaltyProgram.id;
       const existing = await this.loyaltyRewardRepository.findOne({
         where: {
-          name,
+          name: targetName,
           loyaltyProgram: { id: targetProgramId },
           is_active: true,
+          id: Not(reward.id),
         },
       });
-      if (existing && existing.id !== reward.id) {
+      if (existing) {
         ErrorHandler.exists(ErrorMessage.LOYALTY_REWARD_EXISTS);
       }
-      reward.name = name;
     }
+
+    if (name !== undefined) reward.name = name;
+    if (description !== undefined) reward.description = description;
+    if (is_active !== undefined) reward.is_active = is_active;
 
     if (cost_points !== undefined) reward.costPoints = cost_points;
     if (discount_value !== undefined) reward.discountValue = discount_value;

@@ -24,6 +24,9 @@ export function applyPointsRounding(
   if (mode === LoyaltyPointsRoundingMode.FLOOR) {
     return Math.floor(rawPoints);
   }
+  if (mode === LoyaltyPointsRoundingMode.CEIL) {
+    return Math.ceil(rawPoints);
+  }
   return Math.round(rawPoints);
 }
 

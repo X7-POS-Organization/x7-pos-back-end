@@ -142,6 +142,14 @@ export class LoyaltyRewardController {
     description: 'Filter rewards by type',
     example: LoyaltyRewardType.FREE_ITEM,
   })
+  @ApiQuery({
+    name: 'is_active',
+    required: false,
+    enum: ['true', 'false', 'all'],
+    description:
+      "Filter by active status: 'true' (only active, default), 'false' (only inactive), or 'all'",
+    example: 'true',
+  })
   @ApiOkResponse({
     description: 'Paginated list of loyalty rewards retrieved successfully',
     type: AllPaginatedLoyaltyRewardDto,

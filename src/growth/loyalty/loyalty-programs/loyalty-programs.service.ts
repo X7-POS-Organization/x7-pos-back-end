@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { LoyaltyProgram } from './entities/loyalty-program.entity';
 import { Merchant } from '../../../platform-saas/merchants/entities/merchant.entity';
 import { LoyaltyTier } from '../loyalty-tier/entities/loyalty-tier.entity';
@@ -95,8 +95,17 @@ export class LoyaltyProgramsService {
     const queryBuilder = this.loyaltyProgramRepo
       .createQueryBuilder('loyaltyProgram')
       .leftJoinAndSelect('loyaltyProgram.merchant', 'merchant')
-      .where('loyaltyProgram.merchantId = :merchantId', { merchantId })
-      .andWhere('loyaltyProgram.is_active = :isActive', { isActive: true });
+      .where('loyaltyProgram.merchantId = :merchantId', { merchantId });
+
+    if (query.is_active === 'false') {
+      queryBuilder.andWhere('loyaltyProgram.is_active = :isActive', {
+        isActive: false,
+      });
+    } else if (query.is_active !== 'all') {
+      queryBuilder.andWhere('loyaltyProgram.is_active = :isActive', {
+        isActive: true,
+      });
+    }
 
     // 3. Apply optional filters
     if (query.name) {
@@ -168,12 +177,17 @@ export class LoyaltyProgramsService {
     const whereCondition: {
       id: number;
       merchantId?: number;
-      is_active: boolean;
+      is_active?: boolean;
     } = {
       id,
       merchantId: merchant_id,
-      is_active: createdUpdateDelete === 'Deleted' ? false : true,
     };
+
+    if (createdUpdateDelete === 'Deleted') {
+      whereCondition.is_active = false;
+    } else if (createdUpdateDelete !== 'Updated') {
+      whereCondition.is_active = true;
+    }
 
     const loyaltyProgram = await this.loyaltyProgramRepo.findOne({
       where: whereCondition,
@@ -250,18 +264,25 @@ export class LoyaltyProgramsService {
     const loyaltyProgram = await this.loyaltyProgramRepo.findOneBy({
       id,
       merchantId: merchant_id,
-      is_active: true,
     });
 
     if (!loyaltyProgram) {
       ErrorHandler.notFound(ErrorMessage.LOYALTY_PROGRAM_NOT_FOUND);
     }
 
-    const { name } = updateLoyaltyProgramDto;
+    const { name, is_active } = updateLoyaltyProgramDto;
+    const isRenaming = name !== undefined && name !== loyaltyProgram.name;
+    const isReactivating = is_active === true && !loyaltyProgram.is_active;
 
-    if (name !== undefined && name !== loyaltyProgram.name) {
+    if (isRenaming || isReactivating) {
+      const targetName = name !== undefined ? name : loyaltyProgram.name;
       const existingLoyaltyProgram = await this.loyaltyProgramRepo.findOne({
-        where: { name, merchantId: merchant_id, is_active: true },
+        where: {
+          name: targetName,
+          merchantId: merchant_id,
+          is_active: true,
+          id: Not(id),
+        },
       });
       if (existingLoyaltyProgram) {
         ErrorHandler.exists(ErrorMessage.LOYALTY_PROGRAM_NAME_EXISTS);

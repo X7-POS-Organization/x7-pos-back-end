@@ -6,7 +6,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { LoyaltyProgram } from './entities/loyalty-program.entity';
 import { LoyaltyTier } from '../loyalty-tier/entities/loyalty-tier.entity';
 import { Merchant } from '../../../platform-saas/merchants/entities/merchant.entity';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { CreateLoyaltyProgramDto } from './dto/create-loyalty-program.dto';
 import { GetLoyaltyProgramsQueryDto } from './dto/get-loyalty-programs-query.dto';
 import { UpdateLoyaltyProgramDto } from './dto/update-loyalty-program.dto';
@@ -356,15 +356,16 @@ describe('LoyaltyProgramsService', () => {
     };
 
     it('should update a Loyalty Program successfully', async () => {
+      const programToUpdate = {
+        ...mockLoyaltyProgram,
+      } as LoyaltyProgram;
       const updatedProgram = {
         ...mockLoyaltyProgram,
         name: mockUpdateDto.name,
         description: mockUpdateDto.description,
       } as LoyaltyProgram;
 
-      loyaltyProgramRepo.findOneBy.mockResolvedValueOnce(
-        mockLoyaltyProgram as LoyaltyProgram,
-      ); // Program to be updated
+      loyaltyProgramRepo.findOneBy.mockResolvedValueOnce(programToUpdate); // Program to be updated
       loyaltyProgramRepo.findOne.mockResolvedValueOnce(null); // No other active program with new name
       loyaltyProgramRepo.save.mockResolvedValueOnce(updatedProgram);
       loyaltyProgramRepo.findOne.mockResolvedValueOnce(updatedProgram); // For the call inside `findOne`
@@ -378,19 +379,26 @@ describe('LoyaltyProgramsService', () => {
       expect(loyaltyProgramRepo.findOneBy).toHaveBeenCalledWith({
         id: mockLoyaltyProgram.id,
         merchantId: mockMerchant.id,
-        is_active: true,
       });
       expect(loyaltyProgramRepo.findOne).toHaveBeenCalledWith({
         where: {
           name: mockUpdateDto.name,
           merchantId: mockMerchant.id,
           is_active: true,
+          id: Not(mockLoyaltyProgram.id!),
         },
       });
       expect(loyaltyProgramRepo.save).toHaveBeenCalledWith({
         ...mockLoyaltyProgram,
         name: mockUpdateDto.name,
         description: mockUpdateDto.description,
+      });
+      expect(loyaltyProgramRepo.findOne).toHaveBeenCalledWith({
+        where: {
+          id: mockLoyaltyProgram.id,
+          merchantId: mockMerchant.id,
+        },
+        relations: ['merchant'],
       });
       expect(result.statusCode).toBe(201);
       expect(result.message).toBe('Loyalty Program Updated successfully');
@@ -409,7 +417,6 @@ describe('LoyaltyProgramsService', () => {
       expect(loyaltyProgramRepo.findOneBy).toHaveBeenCalledWith({
         id: idNotFound,
         merchantId: mockMerchant.id,
-        is_active: true,
       });
       expect(loyaltyProgramRepo.save).not.toHaveBeenCalled();
     });
@@ -454,7 +461,6 @@ describe('LoyaltyProgramsService', () => {
       expect(loyaltyProgramRepo.findOneBy).toHaveBeenCalledWith({
         id: programToUpdate.id,
         merchantId: mockMerchant.id,
-        is_active: true,
       });
 
       // Verify that findOne was called to check for name conflict
@@ -463,14 +469,15 @@ describe('LoyaltyProgramsService', () => {
           name: updateDtoWithConflict.name,
           merchantId: mockMerchant.id,
           is_active: true,
+          id: Not(programToUpdate.id),
         },
       });
     });
 
     it('should throw an error if saving the program fails', async () => {
-      loyaltyProgramRepo.findOneBy.mockResolvedValueOnce(
-        mockLoyaltyProgram as LoyaltyProgram,
-      );
+      loyaltyProgramRepo.findOneBy.mockResolvedValueOnce({
+        ...mockLoyaltyProgram,
+      } as LoyaltyProgram);
       loyaltyProgramRepo.findOne.mockResolvedValueOnce(null);
       loyaltyProgramRepo.save.mockRejectedValueOnce(
         new Error('Database error'),

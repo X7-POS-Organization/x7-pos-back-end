@@ -62,7 +62,7 @@ export class LoyaltyPointTransaction {
     description: 'ID of the associated order',
   })
   @Column({ type: 'bigint', name: 'order_id', nullable: true })
-  orderId: number;
+  orderId: number | null;
 
   @ManyToOne(() => Order)
   @JoinColumn({ name: 'order_id' })
@@ -73,7 +73,7 @@ export class LoyaltyPointTransaction {
     description: 'ID of the associated payment transaction',
   })
   @Column({ type: 'int', name: 'payment_id', nullable: true })
-  paymentId: number;
+  paymentId: number | null;
 
   @ManyToOne(() => CashTransaction)
   @JoinColumn({ name: 'payment_id' })

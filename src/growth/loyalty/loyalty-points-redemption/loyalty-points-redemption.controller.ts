@@ -5,6 +5,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -36,6 +37,8 @@ import { LoyaltyPointsRedemptionService } from './loyalty-points-redemption.serv
 import { LoyaltyRedeemableBalanceResponseDto } from './dto/loyalty-redeemable-balance-response.dto';
 import { CreateLoyaltyPointsLockDto } from './dto/create-loyalty-points-lock.dto';
 import { LoyaltyPointsLockResponseDto } from './dto/loyalty-points-lock-response.dto';
+import { GetLoyaltyRedemptionAuditLogsQueryDto } from './dto/get-loyalty-redemption-audit-logs-query.dto';
+import { AllPaginatedLoyaltyRedemptionAuditLogsDto } from './dto/loyalty-redemption-audit-log-response.dto';
 
 @ApiTags('Growth - Loyalty - Points Redemption')
 @ApiBearerAuth()
@@ -46,6 +49,34 @@ export class LoyaltyPointsRedemptionController {
   constructor(
     private readonly loyaltyPointsRedemptionService: LoyaltyPointsRedemptionService,
   ) {}
+
+  @Get('audit-logs')
+  @Roles(UserRole.MERCHANT_ADMIN, UserRole.MERCHANT_USER)
+  @Scopes(
+    Scope.ADMIN_PORTAL,
+    Scope.MERCHANT_WEB,
+    Scope.MERCHANT_ANDROID,
+    Scope.MERCHANT_IOS,
+    Scope.MERCHANT_CLOVER,
+  )
+  @ApiOperation({
+    summary: 'Get loyalty redemption audit logs',
+    description:
+      'Returns a paginated, merchant-scoped list of immutable loyalty points redemption audit logs.',
+  })
+  @ApiOkResponse({ type: AllPaginatedLoyaltyRedemptionAuditLogsDto })
+  @ApiBadRequestResponse({ type: ErrorResponse })
+  @ApiUnauthorizedResponse({ type: ErrorResponse })
+  @ApiForbiddenResponse({ type: ErrorResponse })
+  async getAuditLogs(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: GetLoyaltyRedemptionAuditLogsQueryDto,
+  ): Promise<AllPaginatedLoyaltyRedemptionAuditLogsDto> {
+    return this.loyaltyPointsRedemptionService.findAuditLogs(
+      query,
+      user.merchant.id,
+    );
+  }
 
   @Get('balance/:loyaltyCustomerId')
   @Roles(UserRole.MERCHANT_ADMIN, UserRole.MERCHANT_USER)

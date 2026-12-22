@@ -23,9 +23,8 @@ import { KitchenOrderService } from './kitchen-order.service';
 type AuthenticatedRequest = ExpressRequest & { user: AuthenticatedUser };
 
 /**
- * KDS development tools. Registered only outside production (see KitchenOrderModule):
- * resetting runs TRUNCATE on the kitchen tables of every merchant, and in production any
- * merchant user could call it.
+ * KDS development tools. Registered only outside production (see KitchenOrderModule).
+ * Resets and re-seeds kitchen orders strictly for the authenticated user's merchant.
  */
 @ApiTags(
   'Restaurant operations - Kitchen Display System - Kitchen Orders (development)',
@@ -43,7 +42,7 @@ export class KitchenOrderDevController {
   @ApiOperation({
     summary: 'Reset and re-seed KDS test data (development only)',
     description:
-      'Not available in production. Every mode TRUNCATEs kitchen_event_log, kitchen_order_item and kitchen_order for ALL merchants, then (except `clear`) seeds test orders for merchant 2.',
+      "Not available in production. Clears kitchen_event_log, kitchen_order_item and kitchen_order for the authenticated user's merchant only, then (except `clear`) seeds test orders using that merchant's stations and products.",
   })
   async resetTestData(
     @Request() req: AuthenticatedRequest,

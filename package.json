@@ -19,6 +19,7 @@
     "migration:generate": "npm run build && node -r dotenv/config node_modules/typeorm/cli.js migration:generate -d dist/database/data-source.js -p",
     "seed:reference": "npm run build && node -r dotenv/config dist/database/seed.js reference",
     "seed:admin": "npm run build && node -r dotenv/config dist/database/seed.js admin",
+    "seed:demo": "npm run build && node -r dotenv/config dist/database/seed.js demo",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",

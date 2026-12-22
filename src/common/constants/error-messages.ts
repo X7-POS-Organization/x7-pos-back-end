@@ -9,6 +9,8 @@ export enum ErrorMessage {
   MISSING_REQUIRED_FIELD = 'Required field is missing',
   INVALID_EMAIL_FORMAT = 'Invalid email format',
   INVALID_PASSWORD_FORMAT = 'Password must be at least 8 characters long',
+  LOYALTY_PAYMENT_ORDER_MISMATCH = 'Cash Transaction does not belong to the specified order',
+  LOYALTY_ORDER_CUSTOMER_MISMATCH = 'Order belongs to a different customer than the loyalty customer',
 
   // 401 Unauthorized
   UNAUTHORIZED = 'Authentication required',

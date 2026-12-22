@@ -12,7 +12,8 @@ import { OrderBusinessStatus } from '../../../restaurant-operations/pos/orders/c
 import { CashTransaction } from '../../../restaurant-operations/cashdrawer/cash-transactions/entities/cash-transaction.entity';
 import { CashTransactionStatus } from '../../../restaurant-operations/cashdrawer/cash-transactions/constants/cash-transaction-status.enum';
 import { LoyaltyPointsSource } from './constants/loyalty-points-source.enum';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { ErrorMessage } from '../../../common/constants/error-messages';
 
 describe('LoyaltyPointsTransactionService', () => {
   let service: LoyaltyPointsTransactionService;
@@ -51,6 +52,7 @@ describe('LoyaltyPointsTransactionService', () => {
 
   const mockLoyaltyCustomer = {
     id: 1,
+    customerId: 10,
     currentPoints: 100,
     lifetimePoints: 500,
     loyaltyProgram: { merchantId: mockMerchantId },
@@ -60,11 +62,13 @@ describe('LoyaltyPointsTransactionService', () => {
   const mockOrder = {
     id: 1,
     merchant_id: mockMerchantId,
+    customer_id: 10,
     status: OrderBusinessStatus.PENDING,
   };
 
   const mockPayment = {
     id: 1,
+    order_id: 1,
     amount: 100,
     status: CashTransactionStatus.ACTIVE,
   };
@@ -190,6 +194,55 @@ describe('LoyaltyPointsTransactionService', () => {
       expect(mockQueryRunner.release).toHaveBeenCalled();
     });
 
+    it('should create a manual adjustment without order_id or payment_id', async () => {
+      const manualAdjustDto = {
+        loyalty_customer_id: 1,
+        points: 25,
+        source: LoyaltyPointsSource.MANUAL_ADJUST,
+        description: 'Manual adjustment',
+      };
+      const manualTransaction = {
+        ...mockTransaction,
+        points: 25,
+        source: LoyaltyPointsSource.MANUAL_ADJUST,
+        description: 'Manual adjustment',
+        orderId: null,
+        paymentId: null,
+        order: null,
+        payment: null,
+      };
+      const customerCopy = { ...mockLoyaltyCustomer };
+
+      loyaltyCustomerRepo.findOneBy.mockResolvedValue(customerCopy as any);
+      mockQueryRunner.manager.save.mockResolvedValueOnce(customerCopy);
+      loyaltyPointsTransactionRepo.create.mockReturnValue(
+        manualTransaction as any,
+      );
+      mockQueryRunner.manager.save.mockResolvedValueOnce(manualTransaction);
+
+      jest.spyOn(service, 'findOne').mockResolvedValue({
+        statusCode: 201,
+        message: 'Loyalty Points Transaction Created successfully',
+        data: {} as any,
+      });
+
+      const result = await service.create(mockMerchantId, manualAdjustDto);
+
+      expect(result.statusCode).toBe(201);
+      expect(orderRepo.findOneBy).not.toHaveBeenCalled();
+      expect(cashTransactionRepo.findOneBy).not.toHaveBeenCalled();
+      expect(loyaltyPointsTransactionRepo.create).toHaveBeenCalledWith({
+        points: 25,
+        source: LoyaltyPointsSource.MANUAL_ADJUST,
+        description: 'Manual adjustment',
+        loyaltyCustomerId: 1,
+        orderId: null,
+        paymentId: null,
+      });
+      expect(mockQueryRunner.commitTransaction).toHaveBeenCalled();
+      expect(mockQueryRunner.release).toHaveBeenCalled();
+    });
+
     it('should throw NotFoundException if payment not found', async () => {
       orderRepo.findOneBy.mockResolvedValue(mockOrder as any);
       cashTransactionRepo.findOneBy.mockResolvedValue(null);
@@ -207,6 +260,38 @@ describe('LoyaltyPointsTransactionService', () => {
       await expect(service.create(mockMerchantId, createDto)).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('should throw BadRequestException if payment order_id differs from order_id', async () => {
+      orderRepo.findOneBy.mockResolvedValue(mockOrder as any);
+      cashTransactionRepo.findOneBy.mockResolvedValue({
+        ...mockPayment,
+        order_id: 999,
+      } as any);
+      loyaltyCustomerRepo.findOneBy.mockResolvedValue(
+        mockLoyaltyCustomer as any,
+      );
+
+      await expect(service.create(mockMerchantId, createDto)).rejects.toThrow(
+        new BadRequestException(ErrorMessage.LOYALTY_PAYMENT_ORDER_MISMATCH),
+      );
+      expect(mockQueryRunner.startTransaction).not.toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException if order customer_id differs from loyalty customer', async () => {
+      orderRepo.findOneBy.mockResolvedValue({
+        ...mockOrder,
+        customer_id: 999,
+      } as any);
+      cashTransactionRepo.findOneBy.mockResolvedValue(mockPayment as any);
+      loyaltyCustomerRepo.findOneBy.mockResolvedValue(
+        mockLoyaltyCustomer as any,
+      );
+
+      await expect(service.create(mockMerchantId, createDto)).rejects.toThrow(
+        new BadRequestException(ErrorMessage.LOYALTY_ORDER_CUSTOMER_MISMATCH),
+      );
+      expect(mockQueryRunner.startTransaction).not.toHaveBeenCalled();
     });
 
     it('should rollback transaction if saving fails', async () => {
@@ -263,7 +348,7 @@ describe('LoyaltyPointsTransactionService', () => {
       await service.findAll(query as any, mockMerchantId);
 
       expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-        'LOWER(source.name) LIKE LOWER(:source)',
+        'CAST(loyaltyPointsTransaction.source AS TEXT) ILIKE :source',
         { source: '%order%' },
       );
     });

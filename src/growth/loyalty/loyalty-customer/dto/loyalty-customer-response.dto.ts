@@ -1,5 +1,5 @@
 import { SuccessResponse } from '../../../../common/dtos/success-response.dto';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { LoyaltyProgramLittleResponseDto } from '../../loyalty-programs/dto/loyalty-program-response.dto';
 import { LoyaltyTierLittleResponseDto } from '../../loyalty-tier/dto/loyalty-tier-response.dto';
 import { CustomerLittleResponseDto } from 'src/core/business-partners/customers/dtos/customer-summary.dto';
@@ -77,4 +77,11 @@ export class LoyaltyCustomerLittleResponseDto {
     description: 'Lifetime loyalty points accumulated by the customer',
   })
   lifetime_points: number;
+
+  @ApiPropertyOptional({
+    type: () => CustomerLittleResponseDto,
+    nullable: true,
+    description: 'Associated customer summary',
+  })
+  customer?: CustomerLittleResponseDto | null;
 }
