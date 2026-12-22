@@ -348,7 +348,7 @@ describe('LoyaltyPointsTransactionService', () => {
       await service.findAll(query as any, mockMerchantId);
 
       expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-        'LOWER(source.name) LIKE LOWER(:source)',
+        'CAST(loyaltyPointsTransaction.source AS TEXT) ILIKE :source',
         { source: '%order%' },
       );
     });

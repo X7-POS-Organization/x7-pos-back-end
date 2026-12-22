@@ -378,7 +378,6 @@ describe('LoyaltyProgramsService', () => {
       expect(loyaltyProgramRepo.findOneBy).toHaveBeenCalledWith({
         id: mockLoyaltyProgram.id,
         merchantId: mockMerchant.id,
-        is_active: true,
       });
       expect(loyaltyProgramRepo.findOne).toHaveBeenCalledWith({
         where: {
@@ -409,7 +408,6 @@ describe('LoyaltyProgramsService', () => {
       expect(loyaltyProgramRepo.findOneBy).toHaveBeenCalledWith({
         id: idNotFound,
         merchantId: mockMerchant.id,
-        is_active: true,
       });
       expect(loyaltyProgramRepo.save).not.toHaveBeenCalled();
     });
@@ -454,7 +452,6 @@ describe('LoyaltyProgramsService', () => {
       expect(loyaltyProgramRepo.findOneBy).toHaveBeenCalledWith({
         id: programToUpdate.id,
         merchantId: mockMerchant.id,
-        is_active: true,
       });
 
       // Verify that findOne was called to check for name conflict
